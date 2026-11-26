@@ -1,8 +1,10 @@
+import { useState, useEffect } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Cpu, Network, Wifi, AlertTriangle,
   Clock, FileDown, Settings, Shield, Activity, Key, Brain
 } from "lucide-react";
+import { getAlertsLive } from "../services/liveData";
 
 const navItems = [
   { section: "Overview" },
@@ -24,6 +26,28 @@ const navItems = [
 
 export default function Sidebar() {
   const location = useLocation();
+  const [alertCount, setAlertCount] = useState<number>(5);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchOpenAlerts = async () => {
+      try {
+        const alerts = await getAlertsLive();
+        if (mounted) {
+          const open = alerts.filter(a => a.status === "open").length;
+          setAlertCount(open);
+        }
+      } catch {}
+    };
+
+    fetchOpenAlerts();
+    const handleUpdate = () => { fetchOpenAlerts(); };
+    window.addEventListener("sentinel:alerts-updated", handleUpdate);
+    return () => {
+      mounted = false;
+      window.removeEventListener("sentinel:alerts-updated", handleUpdate);
+    };
+  }, []);
 
   return (
     <aside className="sidebar">
@@ -45,6 +69,7 @@ export default function Sidebar() {
           if (!("path" in item)) return null;
           const Icon = item.icon!;
           const isActive = location.pathname === item.path;
+          const displayBadge = item.path === "/alerts" ? (alertCount > 0 ? alertCount : null) : item.badge;
           return (
             <NavLink
               key={item.path}
@@ -53,7 +78,7 @@ export default function Sidebar() {
             >
               <Icon size={18} />
               {item.label}
-              {item.badge && <span className="badge">{item.badge}</span>}
+              {displayBadge !== null && displayBadge !== undefined && <span className="badge">{displayBadge}</span>}
             </NavLink>
           );
         })}

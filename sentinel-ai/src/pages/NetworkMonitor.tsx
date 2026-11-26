@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Search, ArrowUpRight, ArrowDownRight, AlertTriangle, ShieldCheck, Activity, Radio } from "lucide-react";
+import { Search, ArrowUpRight, ArrowDownRight, AlertTriangle, ShieldCheck, Activity, Radio, RefreshCw } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { getNetworkFlowsLive, isLiveMode } from "../services/liveData";
 import type { NetworkFlow } from "../services/liveData";
+import { sanitizeText } from "../utils/sanitize";
 
 function formatBytes(b: number): string {
   if (b > 1e6) return (b / 1e6).toFixed(1) + " MB";
@@ -15,15 +16,24 @@ export default function NetworkMonitor() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [live, setLive] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    const refresh = async () => {
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
       const f = await getNetworkFlowsLive();
       setFlows(f);
       setLive(isLiveMode());
-    };
+    } catch (e) {
+      console.warn("Failed to fetch live network flows:", e);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
     refresh();
-    const iv = setInterval(refresh, 4000);
+    const iv = setInterval(refresh, 2000); // 2000ms real-time OS socket polling
     return () => clearInterval(iv);
   }, []);
 
@@ -56,10 +66,24 @@ export default function NetworkMonitor() {
             {live ? "Live active connections from netstat — real-time flow capture" : "Simulated network metadata — launch Tauri for live capture"}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          {live && (
+            <span className="badge-pill badge-info" style={{ fontSize: 10, display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent-cyan)", display: "inline-block", animation: "pulse 1.5s infinite" }}></span>
+              Live Stream: ACTIVE (2s poll)
+            </span>
+          )}
           <span className={`badge-pill ${live ? "badge-low" : "badge-medium"}`} style={{ fontSize: 10 }}>
             <Radio size={10} /> {live ? "LIVE CAPTURE" : "MOCK DATA"}
           </span>
+          <button
+            className="btn btn-ghost"
+            onClick={refresh}
+            disabled={refreshing}
+            style={{ padding: "5px 12px", fontSize: 12, borderRadius: "var(--radius-sm)", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <RefreshCw size={12} className={refreshing ? "spin" : ""} /> Refresh Sockets
+          </button>
           <div className="search-box">
             <Search size={14} />
             <input placeholder="Filter by IP, hostname..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -67,6 +91,37 @@ export default function NetworkMonitor() {
         </div>
       </div>
       <div className="page-body animate-stagger">
+        {/* Step 4 Live Verification Audit Badge */}
+        {live && flows.length > 0 && flows[0]?.capture_id && (
+          <div style={{
+            marginBottom: 16,
+            padding: "8px 16px",
+            background: "rgba(16, 185, 129, 0.08)",
+            border: "1px solid rgba(16, 185, 129, 0.3)",
+            borderRadius: "var(--radius-md)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+            fontSize: 12,
+            fontFamily: "var(--font-mono)",
+            color: "#10b981",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#10b981", display: "inline-block", boxShadow: "0 0 8px #10b981" }}></span>
+              <strong>Source: Native OS Netstat Probe (Zero DB/Cache)</strong>
+              <span>|</span>
+              <span>Scan ID: #{flows[0].capture_id}</span>
+              <span>|</span>
+              <span>Captured: {flows[0].captured_at_ms ? new Date(flows[0].captured_at_ms).toLocaleTimeString() + "." + String(flows[0].captured_at_ms % 1000).padStart(3, "0") : new Date().toLocaleTimeString()}</span>
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+              {flows.length} Active Sockets Correlated in Memory
+            </div>
+          </div>
+        )}
+
         <div className="filter-bar">
           {[
             { id: "all", label: "All Active Flows" },
@@ -141,11 +196,11 @@ export default function NetworkMonitor() {
                 <th>Source</th>
                 <th>Destination</th>
                 <th>Protocol</th>
-                <th>Port</th>
+                <th>State</th>
+                <th>Active App / Process</th>
                 <th>Hostname / SNI</th>
                 <th>Sent</th>
                 <th>Received</th>
-                <th>Process</th>
                 <th>Threat Status</th>
               </tr>
             </thead>
@@ -155,15 +210,34 @@ export default function NetworkMonitor() {
                   <td style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>{f.src_ip}:{f.src_port}</td>
                   <td style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>{f.dst_ip}:{f.dst_port}</td>
                   <td><span className="badge-pill badge-info">{f.protocol}</span></td>
-                  <td style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>{f.dst_port}</td>
-                  <td style={{ color: "var(--text-primary)", fontSize: 12, fontWeight: 500 }}>{f.sni_hostname || "—"}</td>
+                  <td>
+                    <span className={`badge-pill ${f.state === "ESTABLISHED" ? "badge-low" : "badge-info"}`} style={{ fontSize: 10 }}>
+                      {f.state || "ESTABLISHED"}
+                    </span>
+                  </td>
+                  <td>
+                    {f.process_name ? (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontWeight: 600, color: "var(--text-primary)", fontSize: 12 }}>
+                          {sanitizeText(f.process_name, 64)}
+                        </span>
+                        {f.pid ? (
+                          <span className="badge-pill badge-ghost" style={{ fontSize: 9, fontFamily: "var(--font-mono)", padding: "1px 5px" }}>
+                            PID {f.pid}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span style={{ color: "var(--text-muted)", fontSize: 11 }}>System Socket</span>
+                    )}
+                  </td>
+                  <td style={{ color: "var(--text-primary)", fontSize: 12, fontWeight: 500 }}>{f.sni_hostname ? sanitizeText(f.sni_hostname, 64) : "—"}</td>
                   <td style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
                     <ArrowUpRight size={12} style={{ color: "var(--severity-low)" }} /> {formatBytes(f.bytes_sent)}
                   </td>
                   <td style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
                     <ArrowDownRight size={12} style={{ color: "var(--accent-blue)" }} /> {formatBytes(f.bytes_received)}
                   </td>
-                  <td style={{ fontSize: 12 }}>{f.process_name || "—"}</td>
                   <td>
                     {f.threat_intel_match ? (
                       <span className="badge-pill badge-critical">

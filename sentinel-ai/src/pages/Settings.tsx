@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Settings as SettingsIcon, AlertTriangle, Database, Rss, Trash2, Plus, ExternalLink, Info } from "lucide-react";
-import { getSettingLive, updateSettingLive } from "../services/liveData";
+import { getSettingLive, updateSettingLive, purgeTelemetryLive } from "../services/liveData";
 
 interface Feed {
   name: string;
@@ -16,6 +16,25 @@ export default function SettingsPage() {
     { name: "abuse.ch URLhaus", url: "https://urlhaus.abuse.ch/downloads/csv/", lastRefresh: "12 min ago" },
     { name: "abuse.ch MalwareBazaar", url: "https://bazaar.abuse.ch/export/csv/recent/", lastRefresh: "12 min ago" },
   ]);
+  const [purgeMessage, setPurgeMessage] = useState<string | null>(null);
+  const [purging, setPurging] = useState(false);
+
+  const handlePurgeTelemetry = async () => {
+    if (!window.confirm("Are you sure you want to permanently erase all locally stored telemetry from sentinel.db? This action is irreversible.")) {
+      return;
+    }
+    setPurging(true);
+    try {
+      const msg = await purgeTelemetryLive();
+      setPurgeMessage(msg);
+      window.dispatchEvent(new CustomEvent("sentinel:alerts-updated"));
+      setTimeout(() => setPurgeMessage(null), 5000);
+    } catch (e: any) {
+      setPurgeMessage(`Error: ${e?.toString()}`);
+    } finally {
+      setPurging(false);
+    }
+  };
 
   useEffect(() => {
     getSettingLive("detection_threshold").then(val => {
@@ -111,6 +130,34 @@ export default function SettingsPage() {
                 <span className="slider-value">{retention}d</span>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Right to Erasure (GDPR / Data Privacy) */}
+        <div className="settings-section">
+          <h3><Trash2 size={16} style={{ verticalAlign: -3, marginRight: 8, color: "var(--severity-critical)" }} />Data Privacy & Right to Erasure</h3>
+          <div className="card" style={{ border: "1px solid rgba(244, 63, 94, 0.25)", background: "rgba(244, 63, 94, 0.03)" }}>
+            <div className="setting-row">
+              <div>
+                <div className="setting-label" style={{ color: "var(--severity-critical)" }}>Wipe Local Telemetry Database</div>
+                <div className="setting-desc">
+                  Permanently erase all historical telemetry (processes, network flows, sightings, alerts, and timeline events) from local sentinel.db.
+                </div>
+              </div>
+              <button
+                className="btn btn-danger"
+                onClick={handlePurgeTelemetry}
+                disabled={purging}
+                style={{ padding: "8px 16px", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6 }}
+              >
+                <Trash2 size={13} /> {purging ? "Purging..." : "Wipe All Telemetry"}
+              </button>
+            </div>
+            {purgeMessage && (
+              <div style={{ marginTop: 12, padding: "8px 12px", borderRadius: "var(--radius-sm)", background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.25)", color: "#10b981", fontSize: 12 }}>
+                {purgeMessage}
+              </div>
+            )}
           </div>
         </div>
 

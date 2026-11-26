@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { AlertTriangle, XCircle, ShieldCheck, ExternalLink, ChevronRight } from "lucide-react";
 import { getAlertsLive } from "../services/liveData";
 import type { AlertInfo } from "../services/liveData";
+import { sanitizeText } from "../utils/sanitize";
 
 export default function Alerts() {
   const [alerts, setAlerts] = useState<AlertInfo[]>([]);
@@ -29,6 +30,7 @@ export default function Alerts() {
       } else {
         setActionMessage(`[Simulated] Terminated process ${selected.source_name}`);
       }
+      window.dispatchEvent(new CustomEvent("sentinel:alerts-updated"));
       loadAlerts();
     } catch (e: any) {
       setActionMessage(`Error terminating process: ${e?.toString() || e}`);
@@ -49,6 +51,7 @@ export default function Alerts() {
       } else {
         setActionMessage(`[Simulated] Added ${selected.source_name} to Allowlist`);
       }
+      window.dispatchEvent(new CustomEvent("sentinel:alerts-updated"));
       loadAlerts();
     } catch (e: any) {
       setActionMessage(`Error adding to allowlist: ${e?.toString() || e}`);
@@ -111,7 +114,7 @@ export default function Alerts() {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>{a.source_name}</span>
+                    <span style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>{sanitizeText(a.source_name, 64)}</span>
                     <span className={`badge-pill badge-${sev(a.risk_score)}`} style={{ fontSize: 10 }}>{a.risk_score.toFixed(0)}</span>
                     {a.attck_technique && <span className="badge-pill badge-purple" style={{ fontSize: 10 }}>{a.attck_technique}</span>}
                   </div>
@@ -136,7 +139,7 @@ export default function Alerts() {
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>{selected.source_name}</div>
+                <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>{sanitizeText(selected.source_name, 64)}</div>
                 <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{selected.category_label} · {selected.source_type}</div>
               </div>
 

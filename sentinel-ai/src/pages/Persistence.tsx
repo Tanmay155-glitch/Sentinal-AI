@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Key, RefreshCw, ShieldAlert, CheckCircle } from "lucide-react";
+import { sanitizeText } from "../utils/sanitize";
 
 interface PersistenceItem {
   name: string;
@@ -7,7 +8,7 @@ interface PersistenceItem {
   path_or_command: string;
   risk_score: number;
   is_suspicious: boolean;
-  explanation: String;
+  explanation: string;
 }
 
 export default function Persistence() {
@@ -84,7 +85,7 @@ export default function Persistence() {
             </span>
           </div>
 
-          <table className="table">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Entry Name</th>
@@ -98,12 +99,12 @@ export default function Persistence() {
             <tbody>
               {items.map((item, i) => (
                 <tr key={i}>
-                  <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{item.name}</td>
+                  <td style={{ fontWeight: 600, color: "var(--text-primary)" }}>{sanitizeText(item.name, 64)}</td>
                   <td>
-                    <span className="badge blue" style={{ fontSize: 11 }}>{item.location_type}</span>
+                    <span className="badge blue" style={{ fontSize: 11 }}>{sanitizeText(item.location_type, 32)}</span>
                   </td>
                   <td style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--text-muted)", maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {item.path_or_command}
+                    {sanitizeText(item.path_or_command, 180)}
                   </td>
                   <td>
                     <span className={`badge ${item.risk_score >= 60 ? "red" : item.risk_score >= 30 ? "yellow" : "green"}`}>
@@ -121,7 +122,7 @@ export default function Persistence() {
                       </span>
                     )}
                   </td>
-                  <td style={{ fontSize: 12, color: "var(--text-secondary)" }}>{item.explanation}</td>
+                  <td style={{ fontSize: 12, color: "var(--text-secondary)" }}>{sanitizeText(item.explanation, 256)}</td>
                 </tr>
               ))}
             </tbody>

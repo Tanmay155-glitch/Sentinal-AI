@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   Cpu, MemoryStick, Wifi, AlertTriangle, Shield, Monitor,
   Ban, Activity, TrendingUp, ArrowUpRight, ArrowDownRight, Sparkles, Radio
@@ -203,7 +204,7 @@ export default function Dashboard() {
         <div className="card" style={{ marginTop: 18 }}>
           <div className="card-header">
             <span className="card-title"><AlertTriangle size={15} style={{ color: "var(--severity-high)" }} /> Active Threat Alerts</span>
-            <a href="/alerts" style={{ fontSize: 12, fontWeight: 600, color: "var(--accent-cyan)" }}>View All →</a>
+            <Link to="/alerts" style={{ fontSize: 12, fontWeight: 600, color: "var(--accent-cyan)" }}>View All →</Link>
           </div>
           <table className="data-table">
             <thead>

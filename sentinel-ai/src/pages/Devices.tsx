@@ -6,6 +6,7 @@ import {
   Globe, Zap
 } from "lucide-react";
 import { scanDevices, RealDeviceInfo, ScanResult } from "../services/deviceScanner";
+import { sanitizeText } from "../utils/sanitize";
 
 const statusColors: Record<string, string> = {
   trusted: "low",
@@ -15,25 +16,40 @@ const statusColors: Record<string, string> = {
 };
 
 export default function Devices() {
+  const [devices, setDevices] = useState<RealDeviceInfo[]>([]);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"tree" | "grid">("tree");
   const [filter, setFilter] = useState("all");
   const [selectedDevice, setSelectedDevice] = useState<RealDeviceInfo | null>(null);
+  const [lastScanTime, setLastScanTime] = useState<string | null>(null);
+  const [autoRescan, setAutoRescan] = useState(true);
   
   // Tree collapse state
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   const performScan = async () => {
     setLoading(true);
+    // ZERO STALE STATE: Immediately purge old devices so ghost devices vanish instantly
+    setDevices([]);
     try {
       const res = await scanDevices();
       setScanResult(res);
-      if (res.devices.length > 0 && !selectedDevice) {
-        setSelectedDevice(res.devices[0]);
+      setDevices(res.devices);
+      setLastScanTime(new Date().toLocaleTimeString());
+      if (res.devices.length > 0) {
+        setSelectedDevice(prev => {
+          if (prev && res.devices.some(d => d.id === prev.id)) {
+            return res.devices.find(d => d.id === prev.id) || res.devices[0];
+          }
+          return res.devices[0];
+        });
+      } else {
+        setSelectedDevice(null);
       }
     } catch (e) {
       console.error("Device scan error:", e);
+      setDevices([]);
     } finally {
       setLoading(false);
     }
@@ -43,7 +59,13 @@ export default function Devices() {
     performScan();
   }, []);
 
-  const devices = scanResult?.devices || [];
+  useEffect(() => {
+    if (!autoRescan) return;
+    const iv = setInterval(() => {
+      performScan();
+    }, 15000); // 15-second active real-time auto-rescan
+    return () => clearInterval(iv);
+  }, [autoRescan]);
   
   const toggleCategory = (catKey: string) => {
     setCollapsedCategories(prev => ({ ...prev, [catKey]: !prev[catKey] }));
@@ -109,7 +131,23 @@ export default function Devices() {
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {lastScanTime && (
+            <span className="badge-pill badge-info" style={{ fontSize: 11, fontFamily: "var(--font-mono)" }}>
+              Last Live Scan: {lastScanTime}
+            </span>
+          )}
+
+          {/* Auto-Rescan 15s Toggle */}
+          <button
+            className={`btn btn-ghost ${autoRescan ? "btn-primary" : ""}`}
+            onClick={() => setAutoRescan(!autoRescan)}
+            style={{ padding: "5px 12px", fontSize: 12, borderRadius: "var(--radius-sm)", display: "inline-flex", alignItems: "center", gap: 6 }}
+          >
+            <Radio size={12} className={autoRescan ? "spin" : ""} style={{ color: autoRescan ? "var(--accent-cyan)" : "inherit" }} />
+            Auto-Rescan (15s): {autoRescan ? "ON" : "OFF"}
+          </button>
+
           {/* View Mode Switcher */}
           <div style={{ display: "flex", background: "rgba(255,255,255,0.05)", padding: 3, borderRadius: "var(--radius-md)", border: "1px solid var(--border-default)" }}>
             <button
@@ -128,14 +166,65 @@ export default function Devices() {
             </button>
           </div>
 
-          <button className="btn btn-primary" onClick={performScan} disabled={loading}>
+          <button className="btn btn-primary" onClick={performScan} disabled={loading} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
             <RefreshCw size={14} className={loading ? "spin" : ""} />
-            {loading ? "Scanning Subnet..." : "Rescan Network"}
+            {loading ? "Scanning Subnet..." : "Scan Live Network Now"}
           </button>
         </div>
       </div>
 
       <div className="page-body animate-stagger">
+        {/* Step 4 Live Verification Audit Badge */}
+        {scanResult?.is_live && (
+          <div style={{
+            marginBottom: 16,
+            padding: "8px 16px",
+            background: "rgba(16, 185, 129, 0.08)",
+            border: "1px solid rgba(16, 185, 129, 0.3)",
+            borderRadius: "var(--radius-md)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 10,
+            fontSize: 12,
+            fontFamily: "var(--font-mono)",
+            color: "#10b981",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#10b981", display: "inline-block", boxShadow: "0 0 8px #10b981" }}></span>
+              <strong>Source: Native Rust OS Probe (Zero DB/Cache)</strong>
+              <span>|</span>
+              <span>Scan ID: #{scanResult.scan_id || "live-01"}</span>
+              <span>|</span>
+              <span>Captured: {scanResult.scan_timestamp_ms ? new Date(scanResult.scan_timestamp_ms).toLocaleTimeString() + "." + String(scanResult.scan_timestamp_ms % 1000).padStart(3, "0") : new Date().toLocaleTimeString()}</span>
+            </div>
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+              {scanResult.devices.length} Live Hosts Verified (Stale ARP Filtered)
+            </div>
+          </div>
+        )}
+
+        {/* Live scanning progress indicator banner */}
+        {loading && (
+          <div style={{
+            marginBottom: 16,
+            background: "rgba(0, 242, 254, 0.08)",
+            border: "1px solid rgba(0, 242, 254, 0.3)",
+            borderRadius: "var(--radius-md)",
+            padding: "10px 16px",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            color: "var(--accent-cyan)",
+            fontSize: 13,
+            fontWeight: 600,
+            animation: "pulse 2s infinite"
+          }}>
+            <RefreshCw size={16} className="spin" />
+            <span>Probing 254 subnet hosts & Wi-Fi telemetry in real time...</span>
+          </div>
+        )}
         {/* Host Network Banner */}
         {scanResult?.host && (
           <div className="card" style={{
@@ -254,15 +343,15 @@ export default function Devices() {
                       <div style={{ flex: 1 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ fontWeight: 800, fontSize: 15, color: "var(--text-primary)" }}>
-                            {gatewayDevice.hostname || "Wi-Fi Router / Hotspot Gateway"}
+                            {sanitizeText(gatewayDevice.hostname || "Wi-Fi Router / Hotspot Gateway", 64)}
                           </span>
                           <span className="badge-pill badge-medium" style={{ fontSize: 10 }}>ROOT GATEWAY</span>
                           <span className="badge-pill badge-info" style={{ fontSize: 10 }}>10.168.219.192</span>
                         </div>
                         <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2, display: "flex", gap: 16 }}>
-                          <span>MAC: {gatewayDevice.mac_address}</span>
-                          <span>Vendor: {gatewayDevice.vendor}</span>
-                          <span>Interface: {gatewayDevice.connection_type}</span>
+                          <span>MAC: {sanitizeText(gatewayDevice.mac_address, 32)}</span>
+                          <span>Vendor: {sanitizeText(gatewayDevice.vendor, 64)}</span>
+                          <span>Interface: {sanitizeText(gatewayDevice.connection_type, 32)}</span>
                         </div>
                       </div>
                       <Zap size={18} style={{ color: "var(--severity-medium)" }} />

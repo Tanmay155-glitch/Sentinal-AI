@@ -82,16 +82,21 @@ export interface SystemStats {
 }
 
 export interface NetworkFlow {
+  capture_id?: string;
+  captured_at_ms?: number;
   flow_id: number;
   src_ip: string;
   dst_ip: string;
   src_port: number;
   dst_port: number;
   protocol: string;
+  state?: string;
   sni_hostname: string | null;
   bytes_sent: number;
   bytes_received: number;
+  transfer_rate_kbps?: number;
   process_name: string | null;
+  pid?: number;
   started_ts: number;
   threat_intel_match: boolean;
 }

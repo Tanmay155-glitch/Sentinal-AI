@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Search, Cpu, ShieldAlert, ShieldCheck, XCircle, Radio } from "lucide-react";
 import { getProcessesLive, isLiveMode } from "../services/liveData";
 import type { ProcessInfo } from "../services/liveData";
+import { sanitizeText } from "../utils/sanitize";
 
 export default function ProcessMonitor() {
   const [procs, setProcs] = useState<ProcessInfo[]>([]);
@@ -84,7 +85,7 @@ export default function ProcessMonitor() {
                 {filtered.map(p => (
                   <tr key={p.pid} onClick={() => setSelected(p)} style={{ background: selected?.pid === p.pid ? "var(--bg-card-hover)" : undefined }}>
                     <td style={{ color: "var(--text-primary)", fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
-                      <Cpu size={14} style={{ color: "var(--text-muted)" }} /> {p.name}
+                      <Cpu size={14} style={{ color: "var(--text-muted)" }} /> {sanitizeText(p.name, 64)}
                     </td>
                     <td style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>{p.pid}</td>
                     <td style={{ fontFamily: "var(--font-mono)" }}>{p.cpu_usage.toFixed(1)}</td>
@@ -120,8 +121,8 @@ export default function ProcessMonitor() {
               </div>
               <div style={{ fontSize: 13 }}>
                 <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>{selected.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2, fontFamily: "var(--font-mono)", wordBreak: "break-all" }}>{selected.exe_path}</div>
+                  <div style={{ fontWeight: 700, fontSize: 16, color: "var(--text-primary)" }}>{sanitizeText(selected.name, 64)}</div>
+                  <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2, fontFamily: "var(--font-mono)", wordBreak: "break-all" }}>{sanitizeText(selected.exe_path, 256)}</div>
                 </div>
                 {[
                   ["PID", selected.pid],
@@ -139,10 +140,35 @@ export default function ProcessMonitor() {
                 ))}
                 {selected.risk_score >= 40 && (
                   <div style={{ marginTop: 16, display: "flex", gap: 8 }}>
-                    <button className="btn btn-danger" style={{ flex: 1 }}>
+                    <button className="btn btn-danger" style={{ flex: 1 }} onClick={async () => {
+                      try {
+                        if ((window as any).__TAURI__) {
+                          const { invoke } = await import("@tauri-apps/api/core");
+                          await invoke("terminate_process", { pid: selected.pid, alertId: null });
+                        }
+                        alert(`Terminated process ${selected.name} (PID ${selected.pid})`);
+                        setSelected(null);
+                      } catch (e: any) {
+                        alert(`Error: ${e?.toString()}`);
+                      }
+                    }}>
                       <XCircle size={14} /> Terminate
                     </button>
-                    <button className="btn btn-ghost" style={{ flex: 1 }}>Allowlist</button>
+                    <button className="btn btn-ghost" style={{ flex: 1 }} onClick={async () => {
+                      try {
+                        if ((window as any).__TAURI__) {
+                          const { invoke } = await import("@tauri-apps/api/core");
+                          await invoke("add_allowlist_entry", {
+                            entityType: "process_hash",
+                            entityValue: selected.name,
+                            reason: "User allowlist from Process Monitor",
+                          });
+                        }
+                        alert(`Added ${selected.name} to allowlist`);
+                      } catch (e: any) {
+                        alert(`Error: ${e?.toString()}`);
+                      }
+                    }}>Allowlist</button>
                   </div>
                 )}
               </div>

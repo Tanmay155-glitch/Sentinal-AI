@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Cpu, Network, Wifi, FileText, Key, AlertTriangle, Reply, Usb, Radio } from "lucide-react";
 import { getTimelineLive, isLiveMode } from "../services/liveData";
 import type { TimelineEvent } from "../services/liveData";
+import { sanitizeText } from "../utils/sanitize";
 
 const catIcons: Record<string, typeof Cpu> = {
   process: Cpu, network: Network, device: Wifi, registry: Key,
@@ -76,7 +77,7 @@ export default function Timeline() {
                           {new Date(ev.event_ts * 1000).toLocaleTimeString()} · {new Date(ev.event_ts * 1000).toLocaleDateString()}
                         </span>
                       </div>
-                      <div className="timeline-text" style={{ marginTop: 6 }}>{ev.summary_text}</div>
+                      <div className="timeline-text" style={{ marginTop: 6 }}>{sanitizeText(ev.summary_text, 256)}</div>
                       {ev.related_alert_id && (
                         <div style={{ fontSize: 11, color: "var(--accent-blue)", marginTop: 4, cursor: "pointer" }}>
                           Related to Alert #{ev.related_alert_id} →

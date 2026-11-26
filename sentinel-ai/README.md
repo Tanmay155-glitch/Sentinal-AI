@@ -1,142 +1,103 @@
-# Sentinel AI — Intelligent Endpoint Threat Detection and Response System
+# Sentinel AI — Application Source & Developer Guide
 
 <p align="center">
-  <strong>A portfolio-grade Endpoint Detection and Response (EDR) tool</strong><br>
-  Built with Tauri + React + Rust + ONNX Runtime
+  <strong>Endpoint Threat Detection and Response (EDR) Desktop Application</strong><br>
+  Built with <code>Tauri v2</code> • <code>React 18</code> • <code>TypeScript</code> • <code>Rust</code> • <code>ONNX Runtime</code> • <code>SQLite</code>
 </p>
 
 ---
 
 ## 📋 Overview
 
-Sentinel AI is a desktop endpoint security application combining real-time process monitoring, AI-assisted malware classification, network traffic inspection, and local-network device discovery into a single console. It is positioned as a learning/portfolio-grade EDR tool for cybersecurity students and researchers.
+This directory (`sentinel-ai/`) contains the complete application source code for **Sentinel AI**. It integrates a native **Rust systems core** with an embedded **ONNX C++ machine learning engine**, an embedded **SQLite local forensic database**, and a glassmorphic **React 18 + TypeScript** desktop console.
 
-### Key Capabilities
+For a full IPC command reference and build troubleshooting tips, see [**README1.md**](./README1.md).
 
-| Module | Description |
-|--------|------------|
-| **Process Monitor** | Live process enumeration with CPU/RAM, signature verification, risk scoring |
-| **AI Detection Engine** | ML-based malware classification using ONNX Runtime (Random Forest/XGBoost) |
-| **Network Analyzer** | Flow-level metadata capture (no decryption) with process-to-socket correlation |
-| **Device Scanner** | Local subnet discovery via ARP/mDNS with MAC randomization detection |
-| **Alert & Triage** | MITRE ATT&CK-tagged alerts with explainable AI verdicts |
-| **Attack Timeline** | Chronological event feed across all monitoring sources |
-| **Incident Export** | NIST SP 800-61 Rev.2 structured forensic bundles |
-| **Registry/File/USB** | Persistence monitoring, file watching, USB scan-on-insert |
+### Key Capabilities & Implemented Modules
+
+| Module / Screen | Route | Description |
+| :--- | :--- | :--- |
+| **Dashboard** | `/` | Real-time threat score, live CPU history chart (Recharts), bandwidth gauges, KPI cards, and MITRE heatmap preview. |
+| **Process Monitor** | `/processes` | Enumerates active Windows processes, CPU/RAM utilization, Authenticode digital signatures, and ONNX risk scores. |
+| **Network Monitor** | `/network` | Captures active 5-tuple socket flows via `netstat`, maps connections to local PIDs, and charts protocol distribution. |
+| **Devices & Topology** | `/devices` | Subnet discovery with interactive **Wi-Fi Topology Tree View** and Card Grid, SSID telemetry, and open port scanning. |
+| **Persistence** | `/persistence` | Scans Windows Registry Run/RunOnce keys (`HKCU`/`HKLM`) and Startup folder for autostart droppers. |
+| **Alerts & Triage** | `/alerts` | MITRE ATT&CK tagged threat alerts with Explainable AI attribution and one-click `taskkill`/`allowlist` controls. |
+| **Attack Timeline** | `/timeline` | Unified chronological feed tracking process births, socket connections, device discoveries, and remediation actions. |
+| **Incident Exporter** | `/export` | Generates standardized **NIST SP 800-61 Rev. 2** JSON forensic bundles with date-range filters. |
+| **ML Engine Info** | `/model-info` | Displays ONNX model metrics (87.0% accuracy, 0.8536 F1), 10 feature importance weights, and confusion matrix. |
+| **System Settings** | `/settings` | Configures alert sensitivity thresholds (10–95), auto-response safety toggles, event retention, and threat feeds. |
+
+---
 
 ## 🏗️ Architecture
 
 ```
-Desktop UI (Tauri + React + TypeScript)
+Desktop Webview (React 18 + TypeScript + Vite)
            │
-           │  IPC (Tauri Commands)
+           │  IPC (Tauri Commands in lib.rs)
            │
-    ┌──────┴───────┐
-    │  Rust Core   │
-    │  Services    │
-    ├──────────────┤
-    │ Process Mon  │ ← ETW / sysinfo
-    │ Network Cap  │ ← Npcap / libpcap
-    │ Device Disc  │ ← ARP / mDNS
-    │ Detection    │ ← ONNX Runtime
-    ├──────────────┤
-    │   SQLite     │ ← Local event store
-    └──────────────┘
+    ┌──────┴─────────────────────────────────┐
+    │          Rust Core Services            │
+    ├──────────────────┬─────────────────────┤
+    │ Process Monitor  │ sysinfo / Win32     │
+    │ Network Tracker  │ netstat correlation │
+    │ Subnet Scanner   │ ARP / netsh / OUI   │
+    │ Persistence      │ Registry / Startup  │
+    │ AI Detector      │ ONNX Runtime (ort)  │
+    │ Forensic Store   │ SQLite WAL mode     │
+    └──────────────────┴─────────────────────┘
 ```
+
+---
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- **Node.js** ≥ 18.x
-- **Rust** ≥ 1.70
-- **Npcap** (for network capture features)
+- **Node.js** ≥ 18.x (`node -v`)
+- **Rust & Cargo** ≥ 1.70 (`rustc -v`)
+- **Visual Studio 2022** with Desktop Development with C++ (for native compilation on Windows)
 - **Windows 10/11 x64**
 
-### Installation
+### 1. Installation
 
 ```bash
 cd sentinel-ai
 npm install
 ```
 
-### Development (Frontend only)
+### 2. Development Mode: Browser (Fast UI & Mock Telemetry)
 
 ```bash
 npm run dev
 ```
+Launches the Vite dev server at `http://localhost:1420`. Uses deterministic simulated data (`services/mockData.ts`) without needing native Rust compilation.
 
-### Development (Full Tauri app)
+### 3. Development Mode: Full Desktop App (Native Rust Telemetry)
 
 ```bash
 npm run tauri dev
 ```
+Compiles the native Rust backend, initializes `sentinel.db` in `%LOCALAPPDATA%\sentinel-ai\`, and launches the native Windows desktop application with live telemetry.
 
-### Build
+### 4. Build Production Desktop Installer
 
 ```bash
 npm run tauri build
 ```
+Creates an optimized production bundle (`.exe` / `.msi`) in `src-tauri/target/release/bundle/`.
 
-## 📁 Project Structure
-
-```
-sentinel-ai/
-├── src/                    # React frontend
-│   ├── components/         # Reusable UI components
-│   │   └── Sidebar.tsx     # Navigation sidebar
-│   ├── pages/              # Page components (8 screens)
-│   │   ├── Dashboard.tsx       # Security overview
-│   │   ├── ProcessMonitor.tsx  # Process table with risk
-│   │   ├── NetworkMonitor.tsx  # Network flow analysis
-│   │   ├── Devices.tsx         # Device inventory
-│   │   ├── Alerts.tsx          # Alert triage
-│   │   ├── Timeline.tsx        # Event timeline
-│   │   ├── IncidentExport.tsx  # Forensic export
-│   │   └── Settings.tsx        # Configuration
-│   ├── services/           # Data services
-│   │   └── mockData.ts     # Simulated telemetry data
-│   ├── styles/
-│   │   └── global.css      # Design system
-│   ├── App.tsx             # Router + layout
-│   └── main.tsx            # Entry point
-├── src-tauri/              # Rust backend
-│   ├── src/
-│   │   ├── lib.rs          # Tauri commands + app setup
-│   │   ├── database.rs     # SQLite schema (14 tables)
-│   │   └── monitor.rs      # System monitoring service
-│   ├── Cargo.toml          # Rust dependencies
-│   └── tauri.conf.json     # Tauri configuration
-├── ml/                     # ML training pipeline
-│   └── train_model.py      # Model training script
-└── docs/                   # Project documentation
-    ├── 01_PRD.md
-    ├── 02_TRD.md
-    ├── 03_App_Flow.md
-    ├── 04_Database_Schema.md
-    ├── 05_UI_UX_Design.md
-    ├── 06_Implementation_Plan.md
-    └── 07_Security.md
-```
+---
 
 ## 🔒 Security & Privacy
 
-- **No traffic decryption** — only metadata (5-tuple, SNI, DNS queries)
-- **No visibility into other devices' apps** — technically impossible against encrypted traffic
-- **Data minimization** — no packet payload storage
-- **User consent** — explicit disclosure on first launch
-- **Not a replacement** for OS antivirus
+- **Zero Payload Inspection**: Non-intrusive metadata analysis only (5-tuple, SNI server hostnames via reverse socket/DNS lookup, and byte counts). No TLS/SSL decryption is performed.
+- **Local AI Inference**: Evaluated on-device via ONNX Runtime without transmitting telemetry to external cloud servers.
+- **Safe Response Operations**: Automated process termination (`taskkill`) and firewall rule addition (`netsh`) are disabled by default, protect critical system processes, and validate all input IP addresses.
 
-## 📊 Standards Alignment
-
-- **MITRE ATT&CK** — Alert tagging with technique IDs
-- **NIST SP 800-61 Rev. 2** — Incident export lifecycle structure
-- **STIX** — Threat intel indicator format compatibility
-
-## ⚠️ Disclaimer
-
-Sentinel AI is a student/portfolio-grade tool. It should not be relied upon as sole protection for sensitive or production systems.
+---
 
 ## 📄 License
 
-MIT
+MIT License.
